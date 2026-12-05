@@ -1,8 +1,8 @@
 # ==============================================================================
-# 改进3：知识图谱（KG）演化专属 Prompts (新增)
+# Prompts for knowledge-graph (KG) evolution
 # ==============================================================================
 
-# 1. 离线阶段（Sleep-time）用于提取三元组的 Prompt
+# 1. Prompt used in the offline (sleep-time) stage to extract triples
 KG_EXTRACTION_PROMPT = """
 You are an expert in Knowledge Graph engineering. 
 Your task is to analyze a raw memory fragment and extract meaningful entity-relation-entity triples.
@@ -24,7 +24,7 @@ Example Output:
 Return ONLY the JSON list. Do not include any explanations or backticks outside the JSON.
 """
 
-# 2. 检索阶段（Query-time）用于提取用户问题核心实体的 Prompt
+# 2. Prompt used at query time to extract core entities from the question
 KG_ENTITY_EXTRACT_PROMPT = """
 Identify the core entities (technologies, projects, frameworks, names, tools, locations, topics) from the following user question.
 We will use these entities as seed nodes to traverse our knowledge graph.
@@ -41,7 +41,7 @@ Return ONLY the JSON list. Do not include any markdown formatting or extra text.
 """
 
 # ==============================================================================
-# 原项目基础 Prompts (保持原样)
+# Base prompts
 # ==============================================================================
 
 METADATA_GENERATE_PROMPT_locomo = """

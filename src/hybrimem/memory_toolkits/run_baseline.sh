@@ -2,7 +2,7 @@
 # Please modify the following variables to fit your own dataset and memory configuration. 
 # ========================================================
 memory_type="LangMem"
-dataset_type="LongMemEval"
+dataset_type="LoCoMo"
 dataset_path="YOUR_DATASET_PATH"
 config_path="YOUR_MEMORY_CONFIG_PATH"
 num_workers=4

@@ -2,8 +2,8 @@
 
 Evaluation scripts for building and searching memory collections on the LoCoMo dataset.
 
-> **Note.** The code paths in this repository were developed on an AutoDL remote
-> environment; edit the `/root/autodl-tmp/...` paths below to match your own machine.
+> **Note.** Some default paths in the scripts (e.g. `/path/to/data/locomo10.json`)
+> are placeholders; edit them to match your own machine.
 
 ## Overview
 

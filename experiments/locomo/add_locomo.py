@@ -21,28 +21,28 @@ import multiprocessing as mp
 import pickle
 
 # ============ Configuration ============
-LOGS_ROOT = "./logs_04gpt"
+LOGS_ROOT = "./logs"
 RUN_TIMESTAMP = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
 RUN_LOG_DIR = os.path.join(LOGS_ROOT, RUN_TIMESTAMP)
 os.makedirs(RUN_LOG_DIR, exist_ok=True)
 
 API_KEYS = [
-    'sk-jjN8hFTlC0Xc3ic91c2b992e9a1d4c5f83A2709a953b7c38'
+    'sk-xxx'
 ]
-API_BASE_URL = 'https://api.vveai.com/v1'
+API_BASE_URL = 'https://api.openai.com/v1'
 LLM_MODEL = 'gpt-4o-mini'
 
 # Model Paths
-LLMLINGUA_MODEL_PATH = '/root/autodl-tmp/models/llmlingua-2-meetingbank'
-EMBEDDING_MODEL_PATH = '/root/autodl-tmp/models/all-MiniLM-L6-v2'
+LLMLINGUA_MODEL_PATH = '/path/to/models/llmlingua-2-bert-base-multilingual-cased-meetingbank'
+EMBEDDING_MODEL_PATH = '/path/to/models/all-MiniLM-L6-v2'
 
 # Data Configuration
-DATA_PATH = '/root/autodl-tmp/data/locomo10.json'
+DATA_PATH = '/path/to/data/locomo10.json'
 DATASET_TYPE = 'locomo'
 
 # Qdrant Storage Directories
-QDRANT_PRE_UPDATE_DIR = '/root/autodl-tmp/qdrant_pre_update_04gpt'
-QDRANT_POST_UPDATE_DIR = '/root/autodl-tmp/qdrant_post_update_04gpt'
+QDRANT_PRE_UPDATE_DIR = './qdrant_pre_update'
+QDRANT_POST_UPDATE_DIR = './qdrant_post_update'
 
 os.makedirs(QDRANT_PRE_UPDATE_DIR, exist_ok=True)
 os.makedirs(QDRANT_POST_UPDATE_DIR, exist_ok=True)
@@ -250,15 +250,10 @@ def collection_entry_count(collection_name, base_dir):
         return -1
 
 
-# ============ Phase 3.5 核心改进：Sleep-time 知识图谱构建 ============
-# 请在文件顶部确保引入了 as_completed：
-# from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
-
-
-# ============ Phase 3.5 核心改进：Sleep-time 知识图谱构建 ============
+# ============ Phase 3.5: Sleep-time knowledge graph construction ============
 def build_sleep_time_kg(sample_id, api_key, logger):
     """
-    在离线阶段扫描全部 Memory，构建轻量化 SQLite 关系图谱
+    Scan all memories during the offline stage and build a lightweight SQLite relational graph.
     """
     db_dir = f"{QDRANT_POST_UPDATE_DIR}/{sample_id}"
     os.makedirs(db_dir, exist_ok=True)
@@ -266,57 +261,56 @@ def build_sleep_time_kg(sample_id, api_key, logger):
 
     conn = sqlite3.connect(kg_db_path)
     conn.execute("""
-        CREATE TABLE IF NOT EXISTS kg (    # 建立kg表
+        CREATE TABLE IF NOT EXISTS kg (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             subject TEXT,
             relation TEXT,
             object TEXT,
-            memory_id TEXT   # 记录了这条三元组是从哪一条原始记忆（Qdrant Point ID）里提取出来的
+            memory_id TEXT
         )
     """)
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_sub ON kg(subject)")  # 创建索引
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sub ON kg(subject)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_obj ON kg(object)")
     conn.execute("DELETE FROM kg")
     conn.commit()
 
     storage_sqlite = os.path.join(QDRANT_POST_UPDATE_DIR, sample_id, 'collection', sample_id, 'storage.sqlite')
     if not os.path.exists(storage_sqlite):
-        logger.warning("  未找到主记忆 SQLite 文件，跳过图谱构建。")
+        logger.warning("  Main memory SQLite file not found; skipping graph construction.")
         conn.close()
         return 0, 0, 0, 0
 
     try:
         import pickle
-        read_conn = sqlite3.connect(storage_sqlite)    # 读取本地qdrant数据库
+        read_conn = sqlite3.connect(storage_sqlite)
         cur = read_conn.execute("SELECT id, point FROM points")
         memories = []
         for row in cur:
             pid, blob = row
             try:
-                obj = pickle.loads(blob)         # 使用 Python 的 pickle.loads() 将blob变量反序列化
+                obj = pickle.loads(blob)
                 payload = obj.get('payload', {}) if isinstance(obj, dict) else getattr(obj, 'payload', {})
                 memory_text = payload.get('memory') or payload.get('original_memory') or ""
                 if memory_text:
-                    memories.append({"id": str(pid), "text": memory_text})  # 将记忆的文本（text）和向量库里的原始 ID（str(pid)）打包成了一个字典放进 memories 列表
+                    memories.append({"id": str(pid), "text": memory_text})
             except Exception:
                 continue
         read_conn.close()
     except Exception as e:
-        logger.error(f"  提取记忆片段失败: {e}")
+        logger.error(f"  Failed to read memory points: {e}")
         conn.close()
         return 0, 0, 0, 0
 
     if not memories:
-        logger.warning("  记忆库中无有效片段。")
+        logger.warning("  No valid memory segments in the store.")
         conn.close()
         return 0, 0, 0, 0
 
-    # 【核心修复 1】：增加 timeout=15.0 (如果15秒不回复直接掐断) 和 max_retries=2 (自动重试2次)
     client = OpenAI(api_key=api_key, base_url=API_BASE_URL, timeout=15.0, max_retries=2)
 
     def process_single_memory(mem):
         try:
-            response = client.chat.completions.create(   # 将离线的记忆文本转化为结构化的三元组
+            response = client.chat.completions.create(
                 model=LLM_MODEL,
                 messages=[{"role": "user", "content": KG_EXTRACTION_PROMPT.format(memory_content=mem['text'])}],
                 temperature=0.0,
@@ -325,11 +319,11 @@ def build_sleep_time_kg(sample_id, api_key, logger):
 
             p_tokens, c_tokens, calls = 0, 0, 0
             if hasattr(response, 'usage'):
-                p_tokens = response.usage.prompt_tokens      # 计算KG提取阶段带来的额外Token成本
+                p_tokens = response.usage.prompt_tokens
                 c_tokens = response.usage.completion_tokens
                 calls = 1
 
-            raw_res = json.loads(response.choices[0].message.content)  # 确保triples这个变量最终是一个Python list，里面装着若干个字典
+            raw_res = json.loads(response.choices[0].message.content)
             triples = raw_res.get("triples", []) if isinstance(raw_res, dict) else raw_res
             if not isinstance(triples, list):
                 triples = raw_res.get("data", []) if isinstance(raw_res, dict) else []
@@ -343,11 +337,10 @@ def build_sleep_time_kg(sample_id, api_key, logger):
                         t["subject"].strip(),
                         t["relation"].strip(),
                         t["object"].strip(),
-                        mem["id"]      # 将文本在qdrant的id追加到元组第四个位置，绑定图谱三元组和原始文本
+                        mem["id"]
                     ))
             return valid_triples, p_tokens, c_tokens, calls
-        except Exception as e:
-            # 【核心修复 2】：静默捕获超时或报错，绝不让单个请求卡死整个程序
+        except Exception:
             return [], 0, 0, 0
 
     triples_to_insert = []
@@ -359,13 +352,12 @@ def build_sleep_time_kg(sample_id, api_key, logger):
 
         completed_count = 0
         total_mems = len(memories)
-        logger.info(f"  [KG Evolution] 启动多线程提取，共需处理 {total_mems} 条记忆...")
+        logger.info(f"  [KG Evolution] Starting multithreaded extraction over {total_mems} memories...")
 
         for future in as_completed(future_to_mem):
             completed_count += 1
-            # 【核心修复 3】：每完成 50 条打印一次进度日志（心跳）
             if completed_count % 50 == 0 or completed_count == total_mems:
-                logger.info(f"  [KG Evolution] 进度: {completed_count}/{total_mems} 条已处理.")
+                logger.info(f"  [KG Evolution] Progress: {completed_count}/{total_mems} processed.")
 
             res_triples, p_tok, c_tok, calls = future.result()
             triples_to_insert.extend(res_triples)
@@ -685,7 +677,7 @@ def main():
     data = json.load(open(DATA_PATH, "r"))
     main_logger.info(f"\nLoaded {len(data)} samples from dataset")
 
-    missing = data  # 为了直接全量覆盖运行，或者你可以保留扫描逻辑
+    missing = data
 
     start_time = time.time()
     results = []

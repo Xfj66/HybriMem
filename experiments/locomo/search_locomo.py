@@ -23,7 +23,7 @@ from retrievers import QdrantEntryLoader, VectorRetriever, format_related_memori
 from llm_judge import evaluate_llm_judge
 
 # ============ Configuration ============
-LOGS_ROOT = "./autodl-tmp/logs_04gpt"
+LOGS_ROOT = "./logs"
 RUN_TIMESTAMP = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
 RUN_LOG_DIR = os.path.join(LOGS_ROOT, f"hybrimem_locomo_{RUN_TIMESTAMP}")
 os.makedirs(RUN_LOG_DIR, exist_ok=True)
@@ -39,10 +39,10 @@ logging.basicConfig(
 logger = logging.getLogger("ultimate_eval")
 
 # Default paths
-DEFAULT_DATA_PATH = '/root/autodl-tmp/data/locomo10.json'
-DEFAULT_QDRANT_DIR = '/root/autodl-tmp/qdrant_post_update_04gpt'
-DEFAULT_EMBEDDING_MODEL_PATH = '/root/autodl-tmp/models/all-MiniLM-L6-v2'
-DEFAULT_RESULTS_DIR = './results_04gpt/evaluation'
+DEFAULT_DATA_PATH = '/path/to/data/locomo10.json'
+DEFAULT_QDRANT_DIR = './qdrant_post_update'
+DEFAULT_EMBEDDING_MODEL_PATH = '/path/to/models/all-MiniLM-L6-v2'
+DEFAULT_RESULTS_DIR = './results/evaluation'
 DEFAULT_RETRIEVAL_LIMIT = 15
 
 
@@ -75,27 +75,27 @@ def retrieve_summaries(summaries: List[Dict], retriever: VectorRetriever, questi
     return retriever.retrieve(summaries, question, limit=limit)
 
 
-# ============ 改进 3：知识图谱 (KG) 多跳增强与防稀释 ============
+# ============ Knowledge graph (KG) multi-hop augmentation ============
 def extract_entities_from_query(query_text: str, client: OpenAI, model_name: str) -> Tuple[List[str], Dict]:
     token_usage = {'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0, 'api_calls': 0}
     try:
-        response = client.chat.completions.create(     # 在推理问答阶段识别用户问题的关键实体
+        response = client.chat.completions.create(
             model=model_name,
             messages=[{"role": "user", "content": KG_ENTITY_EXTRACT_PROMPT.format(question=query_text)}],
             temperature=0.0,
             response_format={"type": "json_object"}
         )
-        if hasattr(response, 'usage') and response.usage:   # 获取本次请求消耗的Token数
+        if hasattr(response, 'usage') and response.usage:
             token_usage['prompt_tokens'] = response.usage.prompt_tokens
             token_usage['completion_tokens'] = response.usage.completion_tokens
             token_usage['total_tokens'] = response.usage.total_tokens
             token_usage['api_calls'] = 1
 
-        data = json.loads(response.choices[0].message.content)     # 保证entities变量最终是一个包含所有关键词的list
+        data = json.loads(response.choices[0].message.content)
         entities = data.get("entities", []) if isinstance(data, dict) else data
         if isinstance(data, list):
             entities = data
-        return [str(e).strip() for e in entities if str(e).strip()], token_usage   # 返回实体列表和统计成本
+        return [str(e).strip() for e in entities if str(e).strip()], token_usage
     except Exception:
         return [], token_usage
 
@@ -111,7 +111,7 @@ def retrieve_multihop_kg_relations(qdrant_dir: str, sample_id: str, query_entiti
     trace_paths = []
     linked_mem_ids = set()
 
-    for entity in query_entities:  # 第一跳推理：根据用户提出的实体，在 SQLite 中搜索所有与之相关的三元组
+    for entity in query_entities:  # First hop: find all triples mentioning the query entity
         cursor.execute("SELECT id, subject, relation, object, memory_id FROM kg WHERE subject LIKE ? OR object LIKE ?",
                        (f"%{entity}%", f"%{entity}%"))
         hop1_triples = cursor.fetchall()
@@ -125,7 +125,7 @@ def retrieve_multihop_kg_relations(qdrant_dir: str, sample_id: str, query_entiti
             else:
                 neighbors.add(sub)
 
-        for nb in list(neighbors)[:3]:  # 第二跳推理：根据第一跳得到的实体，搜索该实体的前三个邻居
+        for nb in list(neighbors)[:3]:  # Second hop: expand up to three neighbors of the first-hop entity
             cursor.execute(
                 "SELECT id, subject, relation, object, memory_id FROM kg WHERE (subject = ? OR object = ?) AND (subject != ? AND object != ?)",
                 (nb, nb, entity, entity))
@@ -159,12 +159,12 @@ def get_memories_by_ids(qdrant_dir: str, sample_id: str, memory_ids: List[str]) 
     return points
 
 
-def retrieve_kg_augmented(         # 实现向量+图谱的混合检索
+def retrieve_kg_augmented(         # Hybrid vector + graph retrieval
         entries: List[Dict], retriever: VectorRetriever, question: str,
         total_limit: int, qdrant_dir: str, sample_id: str,
         llm_client: OpenAI, llm_model: str
 ) -> Tuple[List[Dict], List[str], Dict]:
-    entities, token_usage = extract_entities_from_query(question, llm_client, llm_model)  # 从问题中识别关键实体。如果有实体，立即调用图谱导航函数，找到相关的三元组路径 (trace_paths) 以及关联的记忆ID
+    entities, token_usage = extract_entities_from_query(question, llm_client, llm_model)
     kg_memories = []
     trace_paths = []
 
@@ -177,23 +177,23 @@ def retrieve_kg_augmented(         # 实现向量+图谱的混合检索
     final_retrieved = []
     seen_ids = set()
 
-    # 【核心：70% 向量保底配额】
+    # Vector similarity quota (~70% of the budget)
     vec_limit = max(1, int(total_limit * 0.7))
     for entry in vector_retrieved[:vec_limit]:
         eid = str(entry.get('id'))
-        if eid not in seen_ids:    # 确保同一个记忆片段不会同时命中“向量相似度”和“图谱关联性
+        if eid not in seen_ids:    # Prevent the same memory from appearing twice
             seen_ids.add(eid)
             final_retrieved.append(entry)
 
-    # 【核心：30% KG 图谱补充配额】
-    for entry in kg_memories:      # 遍历由图谱检索得到的记忆片段
+    # Graph-linked quota (~30% of the budget)
+    for entry in kg_memories:
         if len(final_retrieved) >= total_limit: break
         eid = str(entry.get('id'))
         if eid not in seen_ids:
             seen_ids.add(eid)
             final_retrieved.append(entry)
 
-    # 如果 KG 没数据，用剩下的向量填满名额
+    # If the graph has no entries, fill the remaining slots with vector results
     for entry in vector_retrieved[vec_limit:]:
         if len(final_retrieved) >= total_limit: break
         eid = str(entry.get('id'))
@@ -257,14 +257,14 @@ def process_sample(sample: Dict, entry_loader: QdrantEntryLoader, retriever: Vec
     logger.info(f"\n{'=' * 80}\nProcessing sample: {sample_id}\n{'=' * 80}")
     sample_token_stats = {'total_prompt_tokens': 0, 'total_completion_tokens': 0, 'total_tokens': 0, 'api_calls': 0}
 
-    # 改进 2 生效点：这里如果 Qdrant 失败，会自动触发 retrievers.py 里的 SQLite 降级读取
+    # Falls back to the SQLite reader in retrievers.py if Qdrant cannot be opened
     entries = entry_loader.load_entries(sample_id, with_vectors=True)
     summaries = []
     if enable_summary:
         summaries = entry_loader.load_summaries(sample_id, with_vectors=True)
 
     if not entries:
-        logger.warning(f"[{sample_id}] Warning: 话题库或记忆库搜索无果，尝试降级返回空结果...")
+        logger.warning(f"[{sample_id}] Warning: no topic or memory entries found; returning empty results.")
         return {'sample_id': sample_id, 'error': 'No entries loaded', 'results': [], 'token_stats': sample_token_stats}
 
     qa_results = []
@@ -281,7 +281,7 @@ def process_sample(sample: Dict, entry_loader: QdrantEntryLoader, retriever: Vec
             retrieved_summaries = retrieve_summaries(summaries, retriever, question, summary_limit)
 
         trace_paths = []
-        # 改进 3 生效点：执行 KG 与 Vector 的按比例混合
+        # Blend graph-linked and vector-retrieved memories by quota
         if retrieval_mode == 'kg':
             retrieved_entries, trace_paths, kg_tokens = retrieve_kg_augmented(entries, retriever, question, total_limit,
                                                                               qdrant_dir, sample_id, llm_client,
@@ -299,7 +299,7 @@ def process_sample(sample: Dict, entry_loader: QdrantEntryLoader, retriever: Vec
         user_prompt = build_prompt_with_speaker_memories(question, retrieved_entries, enable_summary=enable_summary,
                                                          summaries=retrieved_summaries if enable_summary else None)
 
-        # 将 KG 推理链注入 Context，提升逻辑能力
+        # Prepend the graph reasoning paths to the prompt context
         if retrieval_mode == 'kg' and trace_paths:
             path_context = "Knowledge Graph Reasoning Paths discovered:\n" + "\n".join(
                 f"- {p}" for p in trace_paths[:10])

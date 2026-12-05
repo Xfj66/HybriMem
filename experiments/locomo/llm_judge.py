@@ -15,7 +15,7 @@ def extract_json(text):
     """
     if not text: return "{}"
     text = text.strip()
-    # 尝试匹配第一个 { 和最后一个 }
+    # Match the first '{' and the last '}'
     match = re.search(r"(\{.*\})", text, re.DOTALL)
     if match: return match.group(1)
     return text
@@ -50,7 +50,7 @@ ACCURACY_PROMPT = """
 
 def evaluate_llm_judge(question, gold_answer, generated_answer, client_obj=None, model_name="gpt-4o-mini"):
     """
-    带有双重降级保障的评判函数
+    Judge a generated answer against the gold answer, with fallbacks.
     """
     if client_obj is None: return 0
     try:
@@ -65,12 +65,12 @@ def evaluate_llm_judge(question, gold_answer, generated_answer, client_obj=None,
         content = response.choices[0].message.content
 
         try:
-            # 尝试解析 JSON
+            # Parse the JSON label
             data = json.loads(extract_json(content))
             label = str(data.get("label", "")).upper()
         except Exception:
-            # 降级方案 1：关键字正则匹配
-            logger.warning(f"Judge JSON 解析失败，执行关键字匹配。内容: {content[:50]}...")
+            # Fallback 1: keyword matching
+            logger.warning(f"Failed to parse judge JSON; falling back to keyword matching. Content: {content[:50]}...")
             if "CORRECT" in content.upper():
                 label = "CORRECT"
             else:
@@ -79,8 +79,8 @@ def evaluate_llm_judge(question, gold_answer, generated_answer, client_obj=None,
         return 1 if "CORRECT" in label else 0
 
     except Exception as e:
-        # 降级方案 2：API 报错或网络异常，跳过此题，记录为 0
-        logger.error(f"Judge API 严重错误: {e}")
+        # Fallback 2: API error or network failure; count the item as wrong
+        logger.error(f"Judge API error: {e}")
         return 0
 
 

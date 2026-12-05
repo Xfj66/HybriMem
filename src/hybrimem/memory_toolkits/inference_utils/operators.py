@@ -94,7 +94,6 @@ class LLMExactMatch(NonCachedLLMOperator):
 
     def _aggregate(self, responses: List[Dict[str, Any]]) -> float:
         judge_results = np.array(responses)
-        # See https://github.com/xiaowu0162/LongMemEval/blob/main/src/evaluation/evaluate_qa.py#L113. 
         judge_results = np.vectorize(
             lambda item: "yes" in item["processed_content"].lower()
         )(judge_results)

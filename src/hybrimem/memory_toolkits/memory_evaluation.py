@@ -219,7 +219,7 @@ if __name__ == "__main__":
         "--dataset-type",
         type=str,
         required=True,
-        help="The type of dataset (e.g., LoCoMo, LongMemEval)."
+        help="The type of dataset (e.g., LoCoMo)."
     )
     args = parser.parse_args()
 

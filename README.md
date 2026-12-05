@@ -61,16 +61,14 @@ consolidation and graph construction offline so they stay out of the per-query p
 
 <span id='reproduction'/>
 
-## 🧪 Reproduction Scripts for LoCoMo & LongMemEval
+## 🧪 Reproduction Scripts
 
-We provide lightweight, ready-to-run scripts for reproducing results on **LoCoMo**,
-**LongMemEval**, and their combined baselines.
+We provide lightweight, ready-to-run scripts for reproducing results on **LoCoMo**.
 
-| Dataset                  | Description                                                                  | Script                                                                                    |
-| :----------------------- | :--------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------- |
-| **LongMemEval**          | Run HybriMem on LongMemEval, including evaluation and offline memory update. | [experiments/longmemeval/readme.md](./experiments/longmemeval/readme.md)                  |
-| **LoCoMo**               | Scripts for reproducing HybriMem results on LoCoMo.                          | [experiments/locomo/readme.md](./experiments/locomo/readme.md)                            |
-| **LongMemEval & LoCoMo** | Unified baseline scripts for running both datasets.                          | [src/hybrimem/memory_toolkits/readme.md](./src/hybrimem/memory_toolkits/readme.md)        |
+| Dataset     | Description                                                       | Script                                                                         |
+| :---------- | :---------------------------------------------------------------- | :----------------------------------------------------------------------------- |
+| **LoCoMo**  | Scripts for reproducing HybriMem results on LoCoMo.               | [experiments/locomo/readme.md](./experiments/locomo/readme.md)                 |
+| **Baselines** | Unified baseline scripts for LoCoMo.                            | [src/hybrimem/memory_toolkits/readme.md](./src/hybrimem/memory_toolkits/readme.md) |
 
 <span id='demo'/>
 
@@ -83,7 +81,6 @@ Ready-to-use Jupyter notebooks for common scenarios are in the
 | :--- | :--- | :--- |
 | **Travel Planning** | A complete guide to building a travel agent with memory. | [HybriMem_Example_travel.ipynb](./tutorial-notebooks/HybriMem_Example_travel.ipynb) |
 | **Code Assistant** | A complete guide to building a code agent with memory. | [HybriMem_Example_code.ipynb](./tutorial-notebooks/HybriMem_Example_code.ipynb) |
-| **LongMemEval** | A tutorial on how to run evaluations on LongMemEval benchmarks using HybriMem. | [HybriMem_Example_longmemeval.ipynb](./tutorial-notebooks/HybriMem_Example_longmemeval.ipynb) |
 
 <span id='installation'/>
 
@@ -116,13 +113,13 @@ pip install -e .
    and `EMBEDDING_MODEL` from
    [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2),
    then update their paths in the script (`Model Paths`).
-3. Download the dataset from
-   [longmemeval-cleaned](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) and
+3. Download the `locomo10.json` dataset (LoCoMo) and
    set its path in the script.
 
-```python
-cd experiments/longmemeval
-python run_hybrimem_qwen.py
+```bash
+cd experiments/locomo
+python add_locomo.py          # build memories
+python search_locomo.py       # retrieve and evaluate
 ```
 
 <span id='architecture'/>
@@ -142,8 +139,7 @@ HybriMem/
 │   └── memory_toolkits/     # Memory toolkits
 ├── mcp/                     # HybriMem MCP server
 ├── experiments/             # Experiment scripts
-├── dataset/                 # Dataset files
-└── examples/                # Examples
+└── tutorial-notebooks/      # Example notebooks
 ```
 
 ### 🧩 Supported Backends per Module

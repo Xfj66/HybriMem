@@ -52,12 +52,12 @@ class LlmLingua2Segmenter:
 
         with torch.no_grad():
             outputs = model(input_tensor, attention_mask=attention_mask, output_attentions=True, return_dict=True)
-            # 修复：增加对 attentions 字段的安全性检查
+            # Guard against a missing attentions field
             attentions = getattr(outputs, "attentions", None)
             if attentions is None or len(attentions) == 0:
                 return np.zeros((len(buffer_texts), len(buffer_texts)), dtype=float)
 
-        # 修复：强制索引在合法范围内，防止元组越界[cite: 1]
+        # Clamp layer indices to the valid range
         max_layer = len(attentions) - 1
         valid_indices = [min(max(0, i), max_layer) for i in self.layers]
         selected = [attentions[i] for i in valid_indices]
@@ -85,7 +85,7 @@ class LlmLingua2Segmenter:
             i_pos = np.arange(i_start, i_end)
             if i_pos.size == 0:
                 continue
-            # 修复：增加序列长度越界保护[cite: 1]
+            # Bounds-check the sequence positions
             i_pos = i_pos[valid[i_pos] if i_pos.max() < len(valid) else []]
             if i_pos.size == 0:
                 continue
@@ -97,7 +97,7 @@ class LlmLingua2Segmenter:
                 if j_pos.size == 0:
                     row_vals.append(0.0)
                     continue
-                # 修复：增加序列长度越界保护[cite: 1]
+                # Bounds-check the sequence positions
                 j_pos = j_pos[valid[j_pos] if j_pos.max() < len(valid) else []]
                 if j_pos.size == 0:
                     row_vals.append(0.0)
@@ -126,7 +126,7 @@ class LlmLingua2Segmenter:
             return []
 
         M = self.sentence_level_attention(buffer_texts)
-        # 修复：防止只有一条对话时 outer 列表为空导致的错误[cite: 1]
+        # Guard against an empty outer list when there is only one turn[cite: 1]
         if n < 2:
             return []
 

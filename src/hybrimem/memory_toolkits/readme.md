@@ -12,7 +12,7 @@ A comprehensive evaluation framework for benchmarking various memory layers on l
 - **Non-Invasive Token Cost Monitoring**: Built-in token consumption tracking for LLM API calls. Uses monkey-patching to intercept calls **without modifying any baseline's internal code**.
 - **Modular Architecture**: Clean separation between memory layers, datasets, and evaluation logic.
 - **Multiple Baselines**: Supports A-MEM, LangMem, MemZero, MemZeroGraph, FullContext, and NaiveRAG.
-- **Multiple Datasets**: Compatible with LongMemEval and LoCoMo benchmarks.
+- **Multiple Datasets**: Compatible with the LoCoMo benchmark.
 
 ---
 
@@ -40,7 +40,6 @@ memory_toolkits/
 │   └── rag_requirements.txt
 ├── memories/
 │   ├── datasets/             # Dataset loaders
-│   │   ├── longmemeval.py
 │   │   └── locomo.py
 │   └── layers/               # Memory layer implementations
 │       ├── amem.py
@@ -136,17 +135,17 @@ Using the retrieved memories as context, a QA model generates answers for each q
 
 ---
 
-## 🚀 Quick Start: LongMemEval Example
+## 🚀 Quick Start: LoCoMo Example
 
-This section walks you through running a complete evaluation on the **LongMemEval** dataset.
+This section walks you through running a complete evaluation on the **LoCoMo** dataset.
 
 ### Step 1: Download the Dataset
 
-Download the LongMemEval dataset from HuggingFace:
+Download the LoCoMo dataset from GitHub:
 
-👉 [https://huggingface.co/datasets/xiaowu0162/longmemeval](https://huggingface.co/datasets/xiaowu0162/longmemeval)
+👉 [https://github.com/snap-research/locomo/tree/main/data](https://github.com/snap-research/locomo/tree/main/data)
 
-Save it to a local path, e.g., `/path/to/longmemeval.json`.
+Save it to a local path, e.g., `/path/to/locomo10.json`.
 
 ### Step 2: Create a Configuration File
 
@@ -204,8 +203,8 @@ Edit `run_baseline.sh` with your settings:
 # Configuration Section
 # ========================================================
 memory_type="A-MEM"                       # Options: A-MEM, LangMem, MemZero, MemZeroGraph, FullContext, NaiveRAG
-dataset_type="LongMemEval"                # Options: LongMemEval, LoCoMo
-dataset_path="/path/to/longmemeval.json"  # Path to your dataset file
+dataset_type="LoCoMo"                     # Options: LoCoMo
+dataset_path="/path/to/locomo10.json"     # Path to your dataset file
 config_path="/path/to/my_amem_config.json" # Path to your config file
 num_workers=4                             # Number of parallel threads (avoid too many to prevent API rate limits)
 tokenizer_path="gpt-4"                    # Tokenizer for token counting
@@ -258,8 +257,8 @@ After memory construction completes, run the retrieval stage:
 ```bash
 python memory_search.py \
     --memory-type A-MEM \
-    --dataset-type LongMemEval \
-    --dataset-path /path/to/longmemeval.json \
+    --dataset-type LoCoMo \
+    --dataset-path /path/to/locomo10.json \
     --config-path /path/to/my_amem_config.json \
     --num-workers 4 \
     --top-k 10 \
@@ -272,7 +271,7 @@ python memory_search.py \
 | Argument | Description |
 |----------|-------------|
 | `--memory-type` | Memory layer type (`A-MEM`, `LangMem`, `MemZero`, `MemZeroGraph`, `FullContext`, `NaiveRAG`) |
-| `--dataset-type` | Dataset type (`LongMemEval`, `LoCoMo`) |
+| `--dataset-type` | Dataset type (`LoCoMo`) |
 | `--dataset-path` | Path to the dataset file |
 | `--config-path` | Path to the memory configuration JSON file |
 | `--num-workers` | Number of parallel threads |
@@ -294,12 +293,12 @@ Finally, evaluate the retrieval results.
 
 ```bash
 python memory_evaluation.py \
-    --search-results-path A-MEM_gpt-4o-mini_LongMemEval_10_0_500.json \
+    --search-results-path A-MEM_gpt-4o-mini_LoCoMo_10_0_500.json \
     --qa-model gpt-4o-mini \
     --judge-model gpt-4o-mini \
     --qa-batch-size 4 \
     --judge-batch-size 4 \
-    --dataset-type LongMemEval \
+    --dataset-type LoCoMo \
     --api-config-path /path/to/api_config.json
 ```
 
@@ -312,7 +311,7 @@ python memory_evaluation.py \
 | `--judge-model` | Model for judging answer correctness (default: `gpt-4o-mini`) |
 | `--qa-batch-size` | Batch size for QA generation (default: 4) |
 | `--judge-batch-size` | Batch size for judgment (default: 4) |
-| `--dataset-type` | Dataset type (`LongMemEval`, `LoCoMo`) |
+| `--dataset-type` | Dataset type (`LoCoMo`) |
 | `--api-config-path` | (Optional) Path to API config file with keys and base URLs |
 
 **API Config File Format** (`api_congi.json`):
@@ -377,7 +376,6 @@ The evaluation results will be saved as `{search_results_path}_evaluation.json`.
 
 | Dataset | Description | Download Link |
 |---------|-------------|---------------|
-| **LongMemEval** | Long-term memory evaluation benchmark | [HuggingFace](https://huggingface.co/datasets/xiaowu0162/longmemeval) |
 | **LoCoMo** | Long-context conversational memory benchmark | [GitHub](https://github.com/snap-research/locomo/tree/main/data) |
 
 ---

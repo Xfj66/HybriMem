@@ -1,15 +1,15 @@
 import json
 import glob
 
-# 1. 读取所有的结果文件
-files = glob.glob("/root/autodl-tmp/results_04gpt/evaluation_ultimate/sample_conv-*.json")
+# 1. Collect all result files
+files = glob.glob("/path/to/results/evaluation/sample_conv-*.json")
 
 total_prompt = 0
 total_completion = 0
 total_tokens = 0
 total_api_calls = 0
 
-# 2. 遍历累加
+# 2. Accumulate totals
 for f in files:
     with open(f, 'r', encoding='utf-8') as file:
         data = json.load(file)
@@ -19,14 +19,14 @@ for f in files:
         total_tokens += stats.get('total_tokens', 0)
         total_api_calls += stats.get('api_calls', 0)
 
-# 3. 计算平均值
+# 3. Compute averages
 avg_prompt = total_prompt / total_api_calls if total_api_calls > 0 else 0
 avg_comp = total_completion / total_api_calls if total_api_calls > 0 else 0
 avg_total = total_tokens / total_api_calls if total_api_calls > 0 else 0
 
-# 4. 严格按照你的表格格式输出结果
+# 4. Print a summary
 print("=" * 40)
-print("📊 论文填表数据一键生成 (改进 1+2+3)")
+print("Token statistics for the result set")
 print("=" * 40)
 print(f"Total prompt tokens (k) :  {total_prompt / 1000:.2f}")
 print(f"Total completion Tokens (k):  {total_completion / 1000:.2f}")

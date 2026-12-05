@@ -110,13 +110,13 @@ class Qdrant:
                 limit: int = 5,
         ) -> list:
             """
-            策略 2：在选定的 Topic 范围内检索具体的记忆片段
+            Strategy 2: retrieve memory segments within the selected topics.
             """
-            # 创建匹配多个 Topic ID 的过滤器
+            # Filter matching any of the given topic IDs
             query_filter = Filter(
                 must=[
                     FieldCondition(
-                        key="topic_id",  # payload 中存有对应的 topic_id
+                        key="topic_id",  # payload stores the corresponding topic_id
                         match=MatchAny(any=topic_ids)
                     )
                 ]

@@ -34,7 +34,6 @@ CONFIG_MAPPING_NAMES = OrderedDict[str, str](
 # Mapping of dataset types to their class names
 DATASET_MAPPING_NAMES = OrderedDict[str, str](
     [
-        ("LongMemEval", "LongMemEval"),
         ("LoCoMo", "LoCoMo"),
     ]
 )
@@ -46,7 +45,7 @@ def type_to_module_name(key: str, mapping_type: str) -> str:
     Parameters
     ----------
     key : str
-        The type key (e.g., "A-MEM", "LongMemEval")
+        The type key (e.g., "A-MEM", "LoCoMo")
     mapping_type : str
         The type of mapping ("layer", "config", or "dataset")
 
@@ -72,8 +71,6 @@ def type_to_module_name(key: str, mapping_type: str) -> str:
                     return "layers.full_context"
         case "dataset":
             match key:
-                case "LongMemEval":
-                    return "datasets.longmemeval"
                 case "LoCoMo":
                     return "datasets.locomo"
     # Default: convert key to module name

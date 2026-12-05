@@ -111,8 +111,8 @@ class QdrantEntryLoader:
 class HybridVectorRetriever:
     def __init__(self, embedder, qdrant_client, summary_client):
         self.embedder = embedder
-        self.qdrant = qdrant_client  # 具体的记忆片段库
-        self.summaries = summary_client  # Topic 摘要库
+        self.qdrant = qdrant_client  # memory segment store
+        self.summaries = summary_client  # topic summary store
 
     def retrieve(self, query_text: str, topic_limit: int = 3, snippet_per_topic: int = 5) -> List[Dict]:
         try:
@@ -121,19 +121,17 @@ class HybridVectorRetriever:
             logger.error(f"Embedding failed: {e}")
             return []
 
-        # Step 1: 一级检索 - 找到最相关的 Topic
-        # 调用 qdrant.py 中的 search 方法
+        # Step 1: first-level retrieval - find the most relevant topics
+        # Uses the search method defined in qdrant.py
         topic_hits = self.summaries.search(query_vector, limit=topic_limit, return_full=True)
 
-        # 提取 Topic 的 ID（注意：这里通常需要 payload 里的原始 Topic ID 或 Point ID）
-        # payload['topic_id'] 是关联键
+        # Extract topic IDs from the payload
         target_topic_ids = [hit['payload'].get('topic_id') for hit in topic_hits if hit['payload'].get('topic_id')]
 
         if not target_topic_ids:
             return []
 
-        # Step 2: 二级检索 - 在这些 Topic 内部找细节
-        # 调用在 qdrant.py 新加的方法
+        # Step 2: second-level retrieval - find details within those topics
         final_hits = self.qdrant.search_with_topic_filter(
             query_vector=query_vector,
             topic_ids=target_topic_ids,
